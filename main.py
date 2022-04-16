@@ -1,0 +1,236 @@
+from typing import List, Tuple
+
+import pygame
+from pygame import image as p_image, sprite as p_sprite, rect as p_rect
+
+TILE_SIZE = 63
+RED = 0
+BLUE = 1
+GREEN = 2
+NONE = 3
+ASSET_DIR = "assets/"
+MOVE_DIRS = {"UP": (0, -1), "RIGHT": (1, 0), "DOWN": (0, 1), "LEFT": (-1, 0)}
+victory_flag = False
+map_offset = (311, 311)
+
+
+class TextureCache:
+    textures = {}
+
+    @classmethod
+    def load_texture(cls, file_name: str):
+        if cls.textures.get(file_name) is not None:
+            return cls.textures[file_name]
+        cls.textures[file_name] = p_image.load(ASSET_DIR + file_name + ".png")
+        return cls.textures[file_name]
+
+
+class ColoredSprite(p_sprite.Sprite):
+    def move(self, offset: Tuple[int, int]):
+        self.rect = self.rect.move(offset[0], offset[1])
+
+    def set_coord(self, new_coord: Tuple[int, int]):
+        self.rect = p_rect.Rect(new_coord[0] * TILE_SIZE, new_coord[1] * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+        self.rect = self.rect.move(map_offset[0], map_offset[1])
+
+    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour=""):
+        super(ColoredSprite, self).__init__(group)
+        self.image = TextureCache.load_texture(file + colour)
+        self.file = file
+        self.rect = p_rect.Rect(coord[0] * TILE_SIZE, coord[1] * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+        self.rect = self.rect.move(map_offset[0], map_offset[1])
+
+    def change_colour(self, colour: str):
+        self.image = TextureCache.load_texture(self.file + colour)
+
+
+class MovableSprite(ColoredSprite):
+    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour=""):
+        super(MovableSprite, self).__init__(file, group, coord, colour)
+        self.__is_moving = False
+        self.__dist = 0
+        self.__speed = (0, 0)
+
+    def animated_move(self, speed: Tuple[int, int], dist: int):
+        self.__is_moving = True
+        self.__dist = dist
+        self.__speed = speed
+
+    def update(self) -> None:
+        if not self.__is_moving:
+            return
+        self.move(self.__speed)
+        self.__dist -= 1
+        if self.__dist == 0:
+            self.__is_moving = False
+
+    def is_moving(self):
+        return self.__is_moving
+
+
+class Tile:
+    def press(self, player) -> None:
+        pass
+
+    def is_passable(self) -> bool:
+        pass
+
+
+class Player:
+
+    def move(self, move_dir: str):
+        if self.texture.is_moving() or self.background.is_moving():
+            return
+        offset = MOVE_DIRS[move_dir]
+        new_coord = (self.coord[0] + offset[0], self.coord[1] + offset[1])
+        curr = self.game_map.get_tile(new_coord)
+        if not curr.is_passable():
+            return
+        self.coord = new_coord
+        curr.press(self)
+        self.background.animated_move(offset, TILE_SIZE)
+        self.texture.animated_move(offset, TILE_SIZE)
+
+    def set_coord(self, new_coord: Tuple[int, int]):
+        self.coord = new_coord
+        self.texture.set_coord(new_coord)
+        self.background.set_coord(new_coord)
+
+    def change_colour(self, colour: str) -> None:
+        self.colour = colour
+        self.background.change_colour(colour)
+
+    def __init__(self, group: p_sprite.Group, game_map, coord: Tuple[int, int], colour: str):
+        self.background = MovableSprite("PlayerBackground", group, coord, colour)
+        self.texture = MovableSprite("Player", group, coord)
+        self.coord = coord
+        self.game_map = game_map
+        self.colour = colour
+
+
+class Teleport(Tile):
+    def is_passable(self) -> bool:
+        return True
+
+    def press(self, player) -> None:
+        player.set_coord(self.exit_coord)
+
+    def __init__(self, colour: str, group: p_sprite.Group, enter_coord: Tuple[int, int], exit_coord: Tuple[int, int]):
+        self.background = ColoredSprite("Background", group, enter_coord, colour)
+        self.texture = ColoredSprite("Teleport", group, enter_coord, colour)
+        self.exit_coord = exit_coord
+
+
+class ColourWell(Tile):
+    def is_passable(self) -> bool:
+        return True
+
+    def press(self, player) -> None:
+        player.change_colour(self.colour)
+
+    def __init__(self, colour: str, group: p_sprite.Group, coord: Tuple[int, int]):
+        self.background = ColoredSprite("Background", group, coord, colour)
+        self.texture = ColoredSprite("Well", group, coord)
+        self.colour = colour
+
+
+class ColorableTile(Tile):
+    uncolored_tiles = set()
+
+    def is_passable(self) -> bool:
+        return True
+
+    def press(self, player: Player) -> None:
+        new_colour = player.colour
+        if new_colour == "NONE":
+            return
+        self.background.change_colour(new_colour)
+        self.centre_colour = new_colour
+        if self.bord_colour != new_colour:
+            self.uncolored_tiles.add(self)
+        else:
+            if self in self.uncolored_tiles:
+                self.uncolored_tiles.remove(self)
+        if len(self.uncolored_tiles) == 0:
+            global victory_flag
+            victory_flag = True
+
+    def __init__(self, bord_colour: str, centre_colour: str, group: p_sprite.Group, coord: Tuple[int, int]):
+        self.background = ColoredSprite("Background", group, coord, centre_colour)
+        self.texture = ColoredSprite("Border", group, coord, bord_colour)
+        self.centre_colour = centre_colour
+        self.bord_colour = bord_colour
+        if centre_colour != bord_colour:
+            self.uncolored_tiles.add(self)
+
+
+class Wall(Tile):
+    def is_passable(self) -> bool:
+        return False
+
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int]):
+        self.texture = ColoredSprite("Wall", group, coord)
+
+
+class EmptyTile(Tile):
+    @classmethod
+    def is_passable(cls) -> bool:
+        return False
+
+
+class GameMap:
+    def __init__(self, level_tiles: List[List[Tile]]):
+        self.grid = level_tiles
+
+    def get_tile(self, coord: Tuple[int, int]) -> Tile:
+        return self.grid[coord[1]][coord[0]]
+
+
+class Level:
+    def __init__(self, level_num: int):
+        self.group = p_sprite.Group()
+        file = open("level" + str(level_num) + '.txt', "r")
+        row, col = file.readline().split(' ')
+        row, col = int(row), int(col)
+        level_desc = [y.split(' ') for y in file.readlines()]
+        level_tiles = [[self.load_tile(level_desc[y][x], (x, y)) for x in range(col)] for y in range(row)]
+        self.game_map = GameMap(level_tiles)
+
+    def load_tile(self, curr: str, coord: Tuple[int, int]) -> Tile:
+        clrs = {'B': 'BLUE', 'G': 'GREEN', 'R': 'RED', 'N': 'NONE'}
+        if curr[0] == 'B':
+            return Wall(self.group, coord)
+        elif curr[0] == 'W':
+            return ColourWell(clrs[curr[1]], self.group, coord)
+        elif curr[0] == 'C':
+            return ColorableTile(clrs[curr[2]], clrs[curr[1]], self.group, coord)
+        else:
+            return EmptyTile()
+
+
+class Game:
+    pass
+
+
+pygame.init()
+disp = pygame.display.set_mode((1000, 1000))
+level = Level(1)
+player = Player(level.group, level.game_map, (3, 3), "NONE")
+while True:
+    disp.fill((158, 158, 158))
+    level.group.draw(disp)
+    pygame.display.update()
+    level.group.update()
+    event = pygame.event.poll()
+    if event.type == pygame.KEYDOWN:
+        if event.key == pygame.K_DOWN:
+            player.move("DOWN")
+        if event.key == pygame.K_UP:
+            player.move("UP")
+        if event.key == pygame.K_RIGHT:
+            player.move("RIGHT")
+        if event.key == pygame.K_LEFT:
+            player.move("LEFT")
+    if event.type == pygame.QUIT:
+        pygame.quit()
+        break

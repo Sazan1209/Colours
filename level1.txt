@@ -1,0 +1,7 @@
+6 6
+N N N N N N
+N B WB B B N
+N WB CNR CNG B N
+N B CNB CNR WR N
+N B B WG B N
+N N N N N N
