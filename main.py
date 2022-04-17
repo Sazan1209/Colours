@@ -79,7 +79,7 @@ class Tile:
     def press(self, player) -> None:
         pass
 
-    def is_passable(self) -> bool:
+    def is_passable(self, player) -> bool:
         pass
 
 
@@ -91,7 +91,7 @@ class Player:
         offset = MOVE_DIRS[move_dir]
         new_coord = (self.coord[0] + offset[0], self.coord[1] + offset[1])
         curr = self.game_map.get_tile(new_coord)
-        if not curr.is_passable():
+        if not curr.is_passable(self):
             return
         self.coord = new_coord
         curr.press(self)
@@ -115,21 +115,8 @@ class Player:
         self.colour = colour
 
 
-class Teleport(Tile):
-    def is_passable(self) -> bool:
-        return True
-
-    def press(self, player) -> None:
-        player.set_coord(self.exit_coord)
-
-    def __init__(self, colour: str, group: p_sprite.Group, enter_coord: Tuple[int, int], exit_coord: Tuple[int, int]):
-        self.background = ColoredSprite("Background", group, enter_coord, colour)
-        self.texture = ColoredSprite("Teleport", group, enter_coord, colour)
-        self.exit_coord = exit_coord
-
-
 class ColourWell(Tile):
-    def is_passable(self) -> bool:
+    def is_passable(self, player) -> bool:
         return True
 
     def press(self, player) -> None:
@@ -144,7 +131,7 @@ class ColourWell(Tile):
 class ColorableTile(Tile):
     uncolored_tiles = set()
 
-    def is_passable(self) -> bool:
+    def is_passable(self, player) -> bool:
         return True
 
     def press(self, player: Player) -> None:
@@ -172,16 +159,94 @@ class ColorableTile(Tile):
 
 
 class Wall(Tile):
-    def is_passable(self) -> bool:
+    def is_passable(self, player: Player) -> bool:
         return False
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int]):
         self.texture = ColoredSprite("Wall", group, coord)
 
 
+class OneWayDoor(Tile):
+    def is_passable(self, player) -> bool:
+        return player.coord == self.allowed_coord
+
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], mov_dir: str):
+        self.background = ColoredSprite("Door", group, coord)
+        self.texture = ColoredSprite("OneWayDoor" + mov_dir, group, coord)
+        self.allowed_coord = (coord[0] + MOVE_DIRS[mov_dir][0], coord[1] + MOVE_DIRS[mov_dir][1])
+
+
+class ColourDoor(Tile):
+    def is_passable(self, player) -> bool:
+        return self.colour == player.colour
+
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+        self.background = ColoredSprite("Door", group, coord)
+        self.texture = ColoredSprite("ColourDoor" + colour, group, coord)
+        self.colour = colour
+
+
+class Lever(Tile):
+    switch = {True: "ON", False: "OFF"}
+    pressed = {"RED": False, "GREEN": False, "BLUE": False}
+
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str, switched: bool):
+        self.background = ColoredSprite("Background", group, coord, colour)
+        self.texture = ColoredSprite("Lever", group, coord, "OFF")
+        self.switched = switched
+        self.colour = colour
+        if switched:
+            self.pressed[colour] = True
+
+    def press(self, player) -> None:
+        self.switched = not self.switched
+        self.texture.change_colour(self.switch[self.switched])
+        self.pressed[self.colour] = not self.pressed[self.colour]
+
+    def is_passable(self, player) -> bool:
+        return True
+
+
+class LeverDoorSprite(ColoredSprite):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+        super(LeverDoorSprite, self).__init__("LeverDoor", group, coord, colour)
+        self.colour = colour
+        self.open = False
+
+    def update(self, *args):
+        if self.open != Lever.pressed[self.colour]:
+            self.open = not self.open
+            if not self.open:
+                self.change_colour(self.colour)
+            else:
+                self.change_colour("NONE")
+
+
+class LeverDoor(Tile):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+        self.texture = ColoredSprite("Door", group, coord)
+        self.background = LeverDoorSprite(group, coord, colour)
+
+    def is_passable(self, player) -> bool:
+        return self.background.open
+
+
+class SwitchColourWell(ColourWell):
+    NEXT = {"RED": 'GREEN', "GREEN": "BLUE", "BLUE": "RED"}
+
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+        super(SwitchColourWell, self).__init__(colour, group, coord)
+        self.texture = ColoredSprite("SwitchWell", group, coord)
+
+    def press(self, player) -> None:
+        super(SwitchColourWell, self).press(player)
+        self.colour = self.NEXT[self.colour]
+        self.background.change_colour(self.colour)
+
+
 class EmptyTile(Tile):
     @classmethod
-    def is_passable(cls) -> bool:
+    def is_passable(cls, player) -> bool:
         return False
 
 
@@ -195,6 +260,8 @@ class GameMap:
 
 class Level:
     clrs = {'B': 'BLUE', 'G': 'GREEN', 'R': 'RED', 'N': 'NONE'}
+    dirs = {'U': "UP", 'R': 'RIGHT', "D": "DOWN", "L": "LEFT"}
+    switch = {'T': True, 'F': False}
 
     def __init__(self, level_num: int):
         self.group = p_sprite.Group()
@@ -217,8 +284,17 @@ class Level:
             return ColourWell(self.clrs[curr[1]], self.group, coord)
         elif curr[0] == 'C':
             return ColorableTile(self.clrs[curr[2]], self.clrs[curr[1]], self.group, coord)
-        else:
-            return EmptyTile()
+        elif curr[0] == 'D':
+            if curr[1] == "L":
+                return LeverDoor(self.group, coord, self.clrs[curr[2]])
+            elif curr[1] == "O":
+                return OneWayDoor(self.group, coord, self.dirs[curr[2]])
+            else:
+                return ColourDoor(self.group, coord, self.clrs[curr[2]])
+        elif curr[0] == 'L':
+            return Lever(self.group, coord, self.clrs[curr[1]], self.switch[curr[2]])
+        elif curr[0] == 'S':
+            return SwitchColourWell(self.group, coord, self.clrs[curr[1]])
 
 
 class MenuButton:
