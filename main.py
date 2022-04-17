@@ -3,6 +3,7 @@ from typing import List, Tuple
 import pygame
 from pygame import image as p_image, sprite as p_sprite, rect as p_rect
 
+RESOLUTION = (1000, 1000)
 TILE_SIZE = 63
 RED = 0
 BLUE = 1
@@ -25,7 +26,14 @@ class TextureCache:
         return cls.textures[file_name]
 
 
-class ColoredSprite(p_sprite.Sprite):
+class RegularSprite(p_sprite.Sprite):
+    def __init__(self, group: p_sprite.Group, file: str, rect: p_rect.Rect):
+        super(RegularSprite, self).__init__(group)
+        self.image = TextureCache.load_texture(file)
+        self.rect = rect
+
+
+class ColoredSprite(RegularSprite):
     def move(self, offset: Tuple[int, int]):
         self.rect = self.rect.move(offset[0], offset[1])
 
@@ -34,11 +42,10 @@ class ColoredSprite(p_sprite.Sprite):
         self.rect = self.rect.move(map_offset[0], map_offset[1])
 
     def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour=""):
-        super(ColoredSprite, self).__init__(group)
-        self.image = TextureCache.load_texture(file + colour)
+        new_coord = (coord[0] * TILE_SIZE + map_offset[0], coord[1] * TILE_SIZE + map_offset[1])
+        rect = p_rect.Rect(*new_coord, TILE_SIZE, TILE_SIZE)
+        super(ColoredSprite, self).__init__(group, file + colour, rect)
         self.file = file
-        self.rect = p_rect.Rect(coord[0] * TILE_SIZE, coord[1] * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-        self.rect = self.rect.move(map_offset[0], map_offset[1])
 
     def change_colour(self, colour: str):
         self.image = TextureCache.load_texture(self.file + colour)
@@ -187,50 +194,88 @@ class GameMap:
 
 
 class Level:
+    clrs = {'B': 'BLUE', 'G': 'GREEN', 'R': 'RED', 'N': 'NONE'}
+
     def __init__(self, level_num: int):
         self.group = p_sprite.Group()
         file = open("level" + str(level_num) + '.txt', "r")
         row, col = file.readline().split(' ')
         row, col = int(row), int(col)
+        player_x, player_y, player_col = file.readline().split(' ')
+        player_x, player_y = int(player_x), int(player_y)
+
         level_desc = [y.split(' ') for y in file.readlines()]
         level_tiles = [[self.load_tile(level_desc[y][x], (x, y)) for x in range(col)] for y in range(row)]
         self.game_map = GameMap(level_tiles)
+        self.player = Player(self.group, self.game_map, (player_x, player_y), self.clrs[player_col[0]])
 
     def load_tile(self, curr: str, coord: Tuple[int, int]) -> Tile:
-        clrs = {'B': 'BLUE', 'G': 'GREEN', 'R': 'RED', 'N': 'NONE'}
         if curr[0] == 'B':
             return Wall(self.group, coord)
         elif curr[0] == 'W':
-            return ColourWell(clrs[curr[1]], self.group, coord)
+            return ColourWell(self.clrs[curr[1]], self.group, coord)
         elif curr[0] == 'C':
-            return ColorableTile(clrs[curr[2]], clrs[curr[1]], self.group, coord)
+            return ColorableTile(self.clrs[curr[2]], self.clrs[curr[1]], self.group, coord)
         else:
             return EmptyTile()
 
 
-class Game:
+class MenuButton:
     pass
 
 
-pygame.init()
-disp = pygame.display.set_mode((1000, 1000))
-level = Level(1)
-player = Player(level.group, level.game_map, (3, 3), "NONE")
-while True:
-    disp.fill((158, 158, 158))
-    level.group.draw(disp)
-    pygame.display.update()
-    level.group.update()
-    event = pygame.event.poll()
-    if event.type == pygame.KEYDOWN:
-        if event.key == pygame.K_DOWN:
-            player.move("DOWN")
-        if event.key == pygame.K_UP:
-            player.move("UP")
-        if event.key == pygame.K_RIGHT:
-            player.move("RIGHT")
-        if event.key == pygame.K_LEFT:
-            player.move("LEFT")
-    if event.type == pygame.QUIT:
-        pygame.quit()
-        break
+class Game:
+    def menu_loop(self):
+        pass
+
+    def level_loop(self, level_num: int):
+        level = Level(level_num)
+        self.group = level.group
+        global victory_flag
+        victory_flag = False
+        while self.working:
+            self.render()
+            event = pygame.event.poll()
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_DOWN:
+                    level.player.move("DOWN")
+                elif event.key == pygame.K_UP:
+                    level.player.move("UP")
+                elif event.key == pygame.K_RIGHT:
+                    level.player.move("RIGHT")
+                elif event.key == pygame.K_LEFT:
+                    level.player.move("LEFT")
+            elif event.type == pygame.QUIT:
+                pygame.quit()
+                self.working = False
+                return
+            if victory_flag:
+                self.win()
+                return
+
+    def __init__(self):
+        self.working = True
+        pygame.init()
+        self.disp = pygame.display.set_mode((1000, 1000))
+        self.group = p_sprite.Group()
+
+    def win(self):
+        end = pygame.time.get_ticks() + 300
+        while pygame.time.get_ticks() < end:
+            self.render()
+        rect = p_rect.Rect((RESOLUTION[0] - 378) // 2, (RESOLUTION[1] - 189) // 2, 378, 189)
+        RegularSprite(self.group, "Victory", rect)
+        end += 1000
+        while pygame.time.get_ticks() < end:
+            self.render()
+
+    def render(self):
+        self.group.update()
+        self.disp.fill((158, 158, 158))
+        self.group.draw(self.disp)
+        pygame.display.update()
+
+
+if __name__ == "__main__":
+    game = Game()
+    game.level_loop(1)
