@@ -12,7 +12,7 @@ NONE = 3
 ASSET_DIR = "assets/"
 MOVE_DIRS = {"UP": (0, -1), "RIGHT": (1, 0), "DOWN": (0, 1), "LEFT": (-1, 0)}
 victory_flag = False
-map_offset = (311, 311)
+map_offset = (0, 0)
 
 
 class TextureCache:
@@ -199,11 +199,12 @@ class Level:
     def __init__(self, level_num: int):
         self.group = p_sprite.Group()
         file = open("level" + str(level_num) + '.txt', "r")
-        row, col = file.readline().split(' ')
-        row, col = int(row), int(col)
+        col, row = file.readline().split(' ')
+        col, row = int(col), int(row)
+        global map_offset
+        map_offset = ((RESOLUTION[0] - TILE_SIZE * col) // 2, (RESOLUTION[1] - TILE_SIZE * row) // 2)
         player_x, player_y, player_col = file.readline().split(' ')
         player_x, player_y = int(player_x), int(player_y)
-
         level_desc = [y.split(' ') for y in file.readlines()]
         level_tiles = [[self.load_tile(level_desc[y][x], (x, y)) for x in range(col)] for y in range(row)]
         self.game_map = GameMap(level_tiles)
@@ -221,12 +222,38 @@ class Level:
 
 
 class MenuButton:
-    pass
+    def __init__(self, group: p_sprite.Group, button_num: int, coord: Tuple[int, int]):
+        self.rect = p_rect.Rect(*coord, 126, 63)
+        self.background = RegularSprite(group, "ButtonBorder", self.rect)
+        self.text = RegularSprite(group, "Button" + str(button_num), self.rect)
+        self.button_num = button_num
+
+    def is_pressed(self, coord: Tuple[int, int]):
+        return self.rect.collidepoint(*coord)
 
 
 class Game:
     def menu_loop(self):
-        pass
+        x_c = [59, 248, 437, 626, 815]
+        y_c = [255, 418, 581]
+        self.group = p_sprite.Group()
+        button_list = [MenuButton(self.group, y * 5 + x + 1, (x_c[x], y_c[y])) for x in range(5) for y in range(3)]
+        while self.working:
+            self.render()
+            event = pygame.event.poll()
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.quit()
+            elif event.type == pygame.QUIT:
+                self.quit()
+            elif event.type == pygame.MOUSEBUTTONUP:
+                pos = pygame.mouse.get_pos()
+                for curr in button_list:
+                    if curr.is_pressed(pos):
+                        button_group = self.group
+                        self.level_loop(curr.button_num)
+                        self.group = button_group
+                        break
 
     def level_loop(self, level_num: int):
         level = Level(level_num)
@@ -237,17 +264,13 @@ class Game:
             self.render()
             event = pygame.event.poll()
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_DOWN:
-                    level.player.move("DOWN")
-                elif event.key == pygame.K_UP:
-                    level.player.move("UP")
-                elif event.key == pygame.K_RIGHT:
-                    level.player.move("RIGHT")
-                elif event.key == pygame.K_LEFT:
-                    level.player.move("LEFT")
+                move = {pygame.K_DOWN: "DOWN", pygame.K_UP: "UP", pygame.K_RIGHT: "RIGHT", pygame.K_LEFT: "LEFT"}
+                if event.key in move.keys():
+                    level.player.move(move[event.key])
+                elif event.key == pygame.K_ESCAPE:
+                    return
             elif event.type == pygame.QUIT:
-                pygame.quit()
-                self.working = False
+                self.quit()
                 return
             if victory_flag:
                 self.win()
@@ -275,7 +298,11 @@ class Game:
         self.group.draw(self.disp)
         pygame.display.update()
 
+    def quit(self):
+        pygame.quit()
+        self.working = False
+
 
 if __name__ == "__main__":
     game = Game()
-    game.level_loop(1)
+    game.menu_loop()
