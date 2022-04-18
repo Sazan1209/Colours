@@ -88,6 +88,7 @@ class Player:
     def move(self, move_dir: str):
         if self.texture.is_moving() or self.background.is_moving():
             return
+        print(move_dir)
         offset = MOVE_DIRS[move_dir]
         new_coord = (self.coord[0] + offset[0], self.coord[1] + offset[1])
         curr = self.game_map.get_tile(new_coord)
@@ -295,6 +296,8 @@ class Level:
             return Lever(self.group, coord, self.clrs[curr[1]], self.switch[curr[2]])
         elif curr[0] == 'S':
             return SwitchColourWell(self.group, coord, self.clrs[curr[1]])
+        else:
+            return EmptyTile()
 
 
 class MenuButton:
