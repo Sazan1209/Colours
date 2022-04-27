@@ -4,13 +4,15 @@ import pygame
 from pygame import image as p_image, sprite as p_sprite, rect as p_rect
 
 RESOLUTION = (1000, 1000)
+BUTTON_COORD_X = [59, 248, 437, 626, 815]
+BUTTON_COORD_Y = [255, 418, 581]
+VICTORY_SCREEN_DURATION = 1000
+VICTORY_SCREEN_DELAY = 300
+VICTORY_SCREEN_WIDTH = 378
+VICTORY_SCREEN_HEIGHT = 189
 TILE_SIZE = 63
-RED = 0
-BLUE = 1
-GREEN = 2
-NONE = 3
 ASSET_DIR = "assets/"
-MOVE_DIRS = {"UP": (0, -1), "RIGHT": (1, 0), "DOWN": (0, 1), "LEFT": (-1, 0)}
+DIR_OFFSET = {"UP": (0, -1), "RIGHT": (1, 0), "DOWN": (0, 1), "LEFT": (-1, 0)}
 victory_flag = False
 map_offset = (0, 0)
 
@@ -19,7 +21,8 @@ class TextureCache:
     textures = {}
 
     @classmethod
-    def load_texture(cls, file_name: str):
+    def load_texture(cls, file_name: str) -> pygame.Surface:
+        """Возвращает текстуру из файла file_name. Кэширует запросы"""
         if cls.textures.get(file_name) is not None:
             return cls.textures[file_name]
         cls.textures[file_name] = p_image.load(ASSET_DIR + file_name + ".png")
@@ -27,69 +30,87 @@ class TextureCache:
 
 
 class RegularSprite(p_sprite.Sprite):
-    def __init__(self, group: p_sprite.Group, file: str, rect: p_rect.Rect):
+    def __init__(self, group: p_sprite.Group, file: str, rect: p_rect.Rect) -> None:
+        """Создаёт спрайт с текстурой из file_name (file_name указывается без расширения.
+        Работает только с .png файлами), и добавляет его в группу Group"""
         super(RegularSprite, self).__init__(group)
         self.image = TextureCache.load_texture(file)
         self.rect = rect
 
 
 class ColoredSprite(RegularSprite):
-    def move(self, offset: Tuple[int, int]):
+    def move(self, offset: Tuple[int, int]) -> None:
+        """Двигает спрайт на offset в пикселях"""
         self.rect = self.rect.move(offset[0], offset[1])
 
-    def set_coord(self, new_coord: Tuple[int, int]):
+    def set_coord(self, new_coord: Tuple[int, int]) -> None:
+        """Перемещает спрайт в точку с координатами coord"""
         self.rect = p_rect.Rect(new_coord[0] * TILE_SIZE, new_coord[1] * TILE_SIZE, TILE_SIZE, TILE_SIZE)
         self.rect = self.rect.move(map_offset[0], map_offset[1])
 
-    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour=""):
+    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour="") -> None:
+        """Создаёт спрайт с текстурой из файла file_name + colour + .png. Coord указывает координаты клетки на
+        игровом поле. Спрайт добавляется в группу group"""
         new_coord = (coord[0] * TILE_SIZE + map_offset[0], coord[1] * TILE_SIZE + map_offset[1])
         rect = p_rect.Rect(*new_coord, TILE_SIZE, TILE_SIZE)
         super(ColoredSprite, self).__init__(group, file + colour, rect)
         self.file = file
 
-    def change_colour(self, colour: str):
+    def change_colour(self, colour: str) -> None:
+        """Меняет цвет текстуры. Для корректной работы нужно, что бы файл имел вид nameCOLOUR.png
+        и спрайт был создан с непустым параметром colour"""
         self.image = TextureCache.load_texture(self.file + colour)
 
 
 class MovableSprite(ColoredSprite):
-    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour=""):
+    def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour="") -> None:
+        """Создаёт спрайт с текстурой из файла file_name + colour + .png. Coord указывает координаты клетки на
+        игровом поле. Спрайт добавляется в группу group"""
         super(MovableSprite, self).__init__(file, group, coord, colour)
         self.__is_moving = False
-        self.__dist = 0
+        self.__time = 0
         self.__speed = (0, 0)
 
-    def animated_move(self, speed: Tuple[int, int], dist: int):
+    def animated_move(self, speed: Tuple[int, int], time: int) -> None:
+        """Выставляет анимацию движения. Speed указывает то насколько должен сдвинуться спрайт за один вызов функции
+        update, time указывает кол-во вызовов update перед окончанием анимации"""
         self.__is_moving = True
-        self.__dist = dist
+        self.__time = time
         self.__speed = speed
 
     def update(self) -> None:
+        """Двигает спрайт, если спрайт двигается. Иначе ничего не делает"""
         if not self.__is_moving:
             return
         self.move(self.__speed)
-        self.__dist -= 1
-        if self.__dist == 0:
+        self.__time -= 1
+        if self.__time == 0:
             self.__is_moving = False
 
-    def is_moving(self):
+    def is_moving(self) -> bool:
+        """Возвращает, закончилась ли анимация движения"""
         return self.__is_moving
 
 
 class Tile:
     def press(self, player) -> None:
+        """Функция, которая описывает поведение клетки, когда на неё наступает игрок"""
         pass
 
     def is_passable(self, player) -> bool:
+        """Может ли игрок пройти по клетке"""
         pass
 
 
 class Player:
 
-    def move(self, move_dir: str):
+    def move(self, move_dir: str) -> None:
+        """Игрок делает шаг по игровому полю вверх ("UP"), вправо ("RIGHT"), вниз ("DOWN", или влево "LEFT")
+        Если игрок не может двигаться в этом направлении или не закончилась предыдущая анимация движения,
+        ничего не происходит"""
         if self.texture.is_moving() or self.background.is_moving():
             return
-        print(move_dir)
-        offset = MOVE_DIRS[move_dir]
+        offset = DIR_OFFSET[move_dir]
         new_coord = (self.coord[0] + offset[0], self.coord[1] + offset[1])
         curr = self.game_map.get_tile(new_coord)
         if not curr.is_passable(self):
@@ -99,16 +120,21 @@ class Player:
         self.background.animated_move(offset, TILE_SIZE)
         self.texture.animated_move(offset, TILE_SIZE)
 
-    def set_coord(self, new_coord: Tuple[int, int]):
+    def set_coord(self, new_coord: Tuple[int, int]) -> None:
+        """Перемещает игрока на клетку игрового поля с координатами
+        coord. При этом не происходи активации этой клетки"""
         self.coord = new_coord
         self.texture.set_coord(new_coord)
         self.background.set_coord(new_coord)
 
     def change_colour(self, colour: str) -> None:
+        """Меняет цвет игрока"""
         self.colour = colour
         self.background.change_colour(colour)
 
-    def __init__(self, group: p_sprite.Group, game_map, coord: Tuple[int, int], colour: str):
+    def __init__(self, group: p_sprite.Group, game_map, coord: Tuple[int, int], colour: str) -> None:
+        """Создаёт игрока в клетке поля с координатами coord и цветом colour.
+         Все спрайты игрока добавляются в группу group"""
         self.background = MovableSprite("PlayerBackground", group, coord, colour)
         self.texture = MovableSprite("Player", group, coord)
         self.coord = coord
@@ -121,9 +147,12 @@ class ColourWell(Tile):
         return True
 
     def press(self, player) -> None:
+        """Меняет цвет игрока на цвет тайла"""
         player.change_colour(self.colour)
 
-    def __init__(self, colour: str, group: p_sprite.Group, coord: Tuple[int, int]):
+    def __init__(self, colour: str, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
+        Все спрайты добавляются в группу group"""
         self.background = ColoredSprite("Background", group, coord, colour)
         self.texture = ColoredSprite("Well", group, coord)
         self.colour = colour
@@ -136,6 +165,8 @@ class ColorableTile(Tile):
         return True
 
     def press(self, player: Player) -> None:
+        """Меняет цвет центра на цвет игрока, если цвет игрока не "NONE". Если у всех тайлов этого типа цвет границы
+        совпадает с цветом центра victory_flag выставляется true"""
         new_colour = player.colour
         if new_colour == "NONE":
             return
@@ -150,11 +181,14 @@ class ColorableTile(Tile):
             global victory_flag
             victory_flag = True
 
-    def __init__(self, bord_colour: str, centre_colour: str, group: p_sprite.Group, coord: Tuple[int, int]):
+    def __init__(self, bord_colour: str, centre_colour: str, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
+        """Создаёт тайл с координатами coord на игровом поле, цветом центра centre_colour и цветом границы
+        border_colour. Все спрайты добавляются в группу group"""
         self.background = ColoredSprite("Background", group, coord, centre_colour)
         self.texture = ColoredSprite("Border", group, coord, bord_colour)
         self.centre_colour = centre_colour
         self.bord_colour = bord_colour
+        self.coord = coord
         if centre_colour != bord_colour:
             self.uncolored_tiles.add(self)
 
@@ -163,25 +197,33 @@ class Wall(Tile):
     def is_passable(self, player: Player) -> bool:
         return False
 
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int]):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
+        """Создаёт тайл с координатами coord на игровом поле. Все спрайты добавляются в группу group"""
         self.texture = ColoredSprite("Wall", group, coord)
 
 
 class OneWayDoor(Tile):
     def is_passable(self, player) -> bool:
+        """Если игрок стоит с правильной стороны, возвращает true, иначе false"""
         return player.coord == self.allowed_coord
 
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], mov_dir: str):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], mov_dir: str) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и направлением colour.
+        Все спрайты добавляются в группу group"""
+
         self.background = ColoredSprite("Door", group, coord)
         self.texture = ColoredSprite("OneWayDoor" + mov_dir, group, coord)
-        self.allowed_coord = (coord[0] + MOVE_DIRS[mov_dir][0], coord[1] + MOVE_DIRS[mov_dir][1])
+        self.allowed_coord = (coord[0] + DIR_OFFSET[mov_dir][0], coord[1] + DIR_OFFSET[mov_dir][1])
 
 
 class ColourDoor(Tile):
     def is_passable(self, player) -> bool:
+        """Если цвет игрока совпадает с цветом двери возвращает true иначе false"""
         return self.colour == player.colour
 
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
+        Все спрайты добавляются в группу group"""
         self.background = ColoredSprite("Door", group, coord)
         self.texture = ColoredSprite("ColourDoor" + colour, group, coord)
         self.colour = colour
@@ -191,7 +233,9 @@ class Lever(Tile):
     switch = {True: "ON", False: "OFF"}
     pressed = {"RED": False, "GREEN": False, "BLUE": False}
 
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str, switched: bool):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str, switched: bool) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и цветом colour. Если switch = true, то тайл находится во
+        включённом положении. Все спрайты добавляются в группу group"""
         self.background = ColoredSprite("Background", group, coord, colour)
         self.texture = ColoredSprite("Lever", group, coord, "OFF")
         self.switched = switched
@@ -200,6 +244,7 @@ class Lever(Tile):
             self.pressed[colour] = True
 
     def press(self, player) -> None:
+        """Меняет положение рычага на противоположное"""
         self.switched = not self.switched
         self.texture.change_colour(self.switch[self.switched])
         self.pressed[self.colour] = not self.pressed[self.colour]
@@ -209,12 +254,15 @@ class Lever(Tile):
 
 
 class LeverDoorSprite(ColoredSprite):
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
+        """Создаёт спрайт с координатами coord на игровом поле и цветом colour.
+        Все спрайты добавляются в группу group"""
         super(LeverDoorSprite, self).__init__("LeverDoor", group, coord, colour)
         self.colour = colour
         self.open = False
 
-    def update(self, *args):
+    def update(self, *args) -> None:
+        """Проверяет, был ли нажат рычаг. Если был, меняет картинку двери на открытую"""
         if self.open != Lever.pressed[self.colour]:
             self.open = not self.open
             if not self.open:
@@ -224,22 +272,29 @@ class LeverDoorSprite(ColoredSprite):
 
 
 class LeverDoor(Tile):
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
+        Все спрайты добавляются в группу group"""
         self.texture = ColoredSprite("Door", group, coord)
         self.background = LeverDoorSprite(group, coord, colour)
 
     def is_passable(self, player) -> bool:
+        """Возвращает true если дверь открыта"""
         return self.background.open
 
 
 class SwitchColourWell(ColourWell):
     NEXT = {"RED": 'GREEN', "GREEN": "BLUE", "BLUE": "RED"}
 
-    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str):
+    def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
+        """Создаёт тайл с координатами coord на игровом поле и цветом colour. Colour не может быть NONE
+        Все спрайты добавляются в группу group"""
         super(SwitchColourWell, self).__init__(colour, group, coord)
         self.texture = ColoredSprite("SwitchWell", group, coord)
 
     def press(self, player) -> None:
+        """Меняет цвет игрока на текущий, после чего меняет текущий цвет на следующий по списку,
+        с последовательностью красный -> зелёный -> синий -> красный"""
         super(SwitchColourWell, self).press(player)
         self.colour = self.NEXT[self.colour]
         self.background.change_colour(self.colour)
@@ -253,18 +308,23 @@ class EmptyTile(Tile):
 
 class GameMap:
     def __init__(self, level_tiles: List[List[Tile]]):
+        """Создаёт игровое поле с тайлами level_tiles"""
         self.grid = level_tiles
 
     def get_tile(self, coord: Tuple[int, int]) -> Tile:
+        """Возвращает тайл с координатами coord"""
         return self.grid[coord[1]][coord[0]]
 
 
 class Level:
     clrs = {'B': 'BLUE', 'G': 'GREEN', 'R': 'RED', 'N': 'NONE'}
     dirs = {'U': "UP", 'R': 'RIGHT', "D": "DOWN", "L": "LEFT"}
+    tiles = {'B': "Wall", 'W': 'ColourWell', 'C': 'ColorableTile', 'D': "Door", 'L': 'Lever', 'S': 'SwitchWell'}
+    door_subtypes = {'L': "LeverDoor", 'O': 'OneWayDoor', 'C': 'ColourDoor'}
     switch = {'T': True, 'F': False}
 
-    def __init__(self, level_num: int):
+    def __init__(self, level_num: int) -> None:
+        """Запускает уровень под номером level_num"""
         self.group = p_sprite.Group()
         file = open("level" + str(level_num) + '.txt', "r")
         col, row = file.readline().split(' ')
@@ -279,44 +339,55 @@ class Level:
         self.player = Player(self.group, self.game_map, (player_x, player_y), self.clrs[player_col[0]])
 
     def load_tile(self, curr: str, coord: Tuple[int, int]) -> Tile:
-        if curr[0] == 'B':
-            return Wall(self.group, coord)
-        elif curr[0] == 'W':
-            return ColourWell(self.clrs[curr[1]], self.group, coord)
-        elif curr[0] == 'C':
-            return ColorableTile(self.clrs[curr[2]], self.clrs[curr[1]], self.group, coord)
-        elif curr[0] == 'D':
-            if curr[1] == "L":
-                return LeverDoor(self.group, coord, self.clrs[curr[2]])
-            elif curr[1] == "O":
-                return OneWayDoor(self.group, coord, self.dirs[curr[2]])
-            else:
-                return ColourDoor(self.group, coord, self.clrs[curr[2]])
-        elif curr[0] == 'L':
-            return Lever(self.group, coord, self.clrs[curr[1]], self.switch[curr[2]])
-        elif curr[0] == 'S':
-            return SwitchColourWell(self.group, coord, self.clrs[curr[1]])
-        else:
+        """Создаёт тайл согласно спецификации curr. Первая буква спцификации указывает тип тайла,
+        последующие - параметры"""
+        if self.tiles.get(curr[0]) is None:
             return EmptyTile()
+        tile_type = self.tiles[curr[0]]
+        if tile_type == "Wall":
+            return Wall(self.group, coord)
+        elif tile_type == 'ColourWell':
+            return ColourWell(self.clrs[curr[1]], self.group, coord)
+        elif tile_type == 'ColorableTile':
+            return ColorableTile(self.clrs[curr[2]], self.clrs[curr[1]], self.group, coord)
+        elif tile_type == 'Door':
+            tile_subtype = self.door_subtypes[curr[1]]
+            if tile_subtype == "LeverDoor":
+                return LeverDoor(self.group, coord, self.clrs[curr[2]])
+            elif tile_subtype == "OneWayDoor":
+                return OneWayDoor(self.group, coord, self.dirs[curr[2]])
+            elif tile_subtype == 'ColourDoor':
+                return ColourDoor(self.group, coord, self.clrs[curr[2]])
+        elif tile_type == 'Lever':
+            return Lever(self.group, coord, self.clrs[curr[1]], self.switch[curr[2]])
+        elif tile_type == 'SwitchWell':
+            return SwitchColourWell(self.group, coord, self.clrs[curr[1]])
 
 
 class MenuButton:
-    def __init__(self, group: p_sprite.Group, button_num: int, coord: Tuple[int, int]):
+    def __init__(self, group: p_sprite.Group, button_num: int, coord: Tuple[int, int]) -> None:
+        """Создаёт кнопку меню с координатами в пикселях coord и номером button_num.
+        Все спрайты добавляются в группу group"""
         self.rect = p_rect.Rect(*coord, 126, 63)
         self.background = RegularSprite(group, "ButtonBorder", self.rect)
         self.text = RegularSprite(group, "Button" + str(button_num), self.rect)
         self.button_num = button_num
 
-    def is_pressed(self, coord: Tuple[int, int]):
+    def is_pressed(self, coord: Tuple[int, int]) -> None:
+        """Возвращает true, если кнопка была нажата. Coord указывает координаты нажатия"""
         return self.rect.collidepoint(*coord)
 
 
 class Game:
-    def menu_loop(self):
-        x_c = [59, 248, 437, 626, 815]
-        y_c = [255, 418, 581]
+    def menu_loop(self) -> None:
+        """Запускает меню. Все ранее созданные графические объекты стираются"""
         self.group = p_sprite.Group()
-        button_list = [MenuButton(self.group, y * 5 + x + 1, (x_c[x], y_c[y])) for x in range(5) for y in range(3)]
+        button_num = 1
+        button_list = []
+        for y_coord in BUTTON_COORD_Y:
+            for x_coord in BUTTON_COORD_X:
+                button_list.append(MenuButton(self.group, button_num, (x_coord, y_coord)))
+                button_num += 1
         while self.working:
             self.render()
             event = pygame.event.poll()
@@ -334,7 +405,8 @@ class Game:
                         self.group = button_group
                         break
 
-    def level_loop(self, level_num: int):
+    def level_loop(self, level_num: int) -> None:
+        """Запускает уровень под номером level_num. Все ранее созданные графические объекты стираются"""
         level = Level(level_num)
         self.group = level.group
         global victory_flag
@@ -355,29 +427,34 @@ class Game:
                 self.win()
                 return
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.working = True
         pygame.init()
-        self.disp = pygame.display.set_mode((1000, 1000))
+        self.disp = pygame.display.set_mode(RESOLUTION)
         self.group = p_sprite.Group()
 
-    def win(self):
-        end = pygame.time.get_ticks() + 300
+    def win(self) -> None:
+        """Показывает экран победы"""
+        end = pygame.time.get_ticks() + VICTORY_SCREEN_DELAY
         while pygame.time.get_ticks() < end:
             self.render()
-        rect = p_rect.Rect((RESOLUTION[0] - 378) // 2, (RESOLUTION[1] - 189) // 2, 378, 189)
+        rect = p_rect.Rect((RESOLUTION[0] - VICTORY_SCREEN_WIDTH) // 2,
+                           (RESOLUTION[1] - VICTORY_SCREEN_HEIGHT) // 2,
+                           0, 0)
         RegularSprite(self.group, "Victory", rect)
-        end += 1000
+        end += VICTORY_SCREEN_DURATION
         while pygame.time.get_ticks() < end:
             self.render()
 
-    def render(self):
+    def render(self) -> None:
+        """Рендерит графические объекты"""
         self.group.update()
         self.disp.fill((158, 158, 158))
         self.group.draw(self.disp)
         pygame.display.update()
 
-    def quit(self):
+    def quit(self) -> None:
+        """Завершает работу игры"""
         pygame.quit()
         self.working = False
 
