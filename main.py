@@ -22,7 +22,13 @@ class TextureCache:
 
     @classmethod
     def load_texture(cls, file_name: str) -> pygame.Surface:
-        """Возвращает текстуру из файла file_name. Кэширует запросы"""
+        """Загружает текстуру. Кэширует запросы.
+
+        Работает только с .png файлами. Если указано название фала с другим расширением поведение не определено.
+        file_name указывает файл, из которого загружается текстура. В file_name должно быть название
+        файла без расширения.
+
+        """
         if cls.textures.get(file_name) is not None:
             return cls.textures[file_name]
         cls.textures[file_name] = p_image.load(ASSET_DIR + file_name + ".png")
@@ -31,8 +37,14 @@ class TextureCache:
 
 class RegularSprite(p_sprite.Sprite):
     def __init__(self, group: p_sprite.Group, file: str, rect: p_rect.Rect) -> None:
-        """Создаёт спрайт с текстурой из file_name (file_name указывается без расширения.
-        Работает только с .png файлами), и добавляет его в группу Group"""
+        """Создаёт базовый спрайт и добавляет его в группу.
+
+        group указывает группу, в которую будет добавлен спрайт.
+        file_name указывает файл, из которого загружается текстура. В file_name должно быть название
+        файла без расширения
+        rect указывает
+
+        """
         super(RegularSprite, self).__init__(group)
         self.image = TextureCache.load_texture(file)
         self.rect = rect
@@ -49,31 +61,46 @@ class ColoredSprite(RegularSprite):
         self.rect = self.rect.move(map_offset[0], map_offset[1])
 
     def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour="") -> None:
-        """Создаёт спрайт с текстурой из файла file_name + colour + .png. Coord указывает координаты клетки на
-        игровом поле. Спрайт добавляется в группу group"""
+        """Создаёт раскрашиваемый спрайт и добавляет его в группу.
+
+        Текстура спрайта загружается из файла file + colour + .png.
+        group указывает группу, в которую будет добавлен спрайт.
+        file указывает файл, из которого загружается текстура.
+        сolour указывает цвет.
+
+        """
         new_coord = (coord[0] * TILE_SIZE + map_offset[0], coord[1] * TILE_SIZE + map_offset[1])
         rect = p_rect.Rect(*new_coord, TILE_SIZE, TILE_SIZE)
         super(ColoredSprite, self).__init__(group, file + colour, rect)
         self.file = file
 
     def change_colour(self, colour: str) -> None:
-        """Меняет цвет текстуры. Для корректной работы нужно, что бы файл имел вид nameCOLOUR.png
-        и спрайт был создан с непустым параметром colour"""
+        """Меняет цвет текстуры. Для корректной работы нужно, что бы файл имел вид nameCOLOUR.png"""
         self.image = TextureCache.load_texture(self.file + colour)
 
 
 class MovableSprite(ColoredSprite):
     def __init__(self, file: str, group: p_sprite.Group, coord=(0, 0), colour="") -> None:
-        """Создаёт спрайт с текстурой из файла file_name + colour + .png. Coord указывает координаты клетки на
-        игровом поле. Спрайт добавляется в группу group"""
+        """Создаёт движимый спрайт и добавляет его в группу.
+
+        Текстура спрайта загружается из файла file + colour + .png.
+        group указывает группу, в которую будет добавлен спрайт.
+        file указывает файл, из которого загружается текстура.
+        сolour указывает цвет.
+
+        """
         super(MovableSprite, self).__init__(file, group, coord, colour)
         self.__is_moving = False
         self.__time = 0
         self.__speed = (0, 0)
 
     def animated_move(self, speed: Tuple[int, int], time: int) -> None:
-        """Выставляет анимацию движения. Speed указывает то насколько должен сдвинуться спрайт за один вызов функции
-        update, time указывает кол-во вызовов update перед окончанием анимации"""
+        """Выставляет анимацию движения.
+
+        Speed указывает то насколько должен сдвинуться спрайт за один вызов функции update.
+        time указывает кол-во вызовов update перед окончанием анимации
+
+        """
         self.__is_moving = True
         self.__time = time
         self.__speed = speed
@@ -94,7 +121,12 @@ class MovableSprite(ColoredSprite):
 
 class Tile:
     def press(self, player) -> None:
-        """Функция, которая описывает поведение клетки, когда на неё наступает игрок"""
+        """Функция, которая описывает поведение клетки, когда на неё наступает игрок
+
+        Функция должна вызываться перед тем как поменяются координаты игрока, т.к. некоторым тайлам необходимо знать
+        откуда был сделан ход игрока
+
+        """
         pass
 
     def is_passable(self, player) -> bool:
@@ -105,9 +137,13 @@ class Tile:
 class Player:
 
     def move(self, move_dir: str) -> None:
-        """Игрок делает шаг по игровому полю вверх ("UP"), вправо ("RIGHT"), вниз ("DOWN", или влево "LEFT")
+        """Игрок делает шаг по игровому полю
+
         Если игрок не может двигаться в этом направлении или не закончилась предыдущая анимация движения,
-        ничего не происходит"""
+        ничего не происходит.
+        move_dir может быть равно "UP", "RIGHT", "DOWN", "LEFT".
+
+        """
         if self.texture.is_moving() or self.background.is_moving():
             return
         offset = DIR_OFFSET[move_dir]
@@ -121,20 +157,33 @@ class Player:
         self.texture.animated_move(offset, TILE_SIZE)
 
     def set_coord(self, new_coord: Tuple[int, int]) -> None:
-        """Перемещает игрока на клетку игрового поля с координатами
-        coord. При этом не происходи активации этой клетки"""
+        """Перемещает игрока на клетку игрового поля
+
+        Не происходит активации этой клетки
+        coord - координаты клетки на игровом поле
+
+        """
         self.coord = new_coord
         self.texture.set_coord(new_coord)
         self.background.set_coord(new_coord)
 
     def change_colour(self, colour: str) -> None:
-        """Меняет цвет игрока"""
+        """Меняет цвет игрока
+
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE"
+
+        """
         self.colour = colour
         self.background.change_colour(colour)
 
     def __init__(self, group: p_sprite.Group, game_map, coord: Tuple[int, int], colour: str) -> None:
-        """Создаёт игрока в клетке поля с координатами coord и цветом colour.
-         Все спрайты игрока добавляются в группу group"""
+        """Создаёт игрока.
+
+        coord - координаты клетки на игровом поле
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE"
+        group - группа, куда добавляются все спрайты игрока
+
+        """
         self.background = MovableSprite("PlayerBackground", group, coord, colour)
         self.texture = MovableSprite("Player", group, coord)
         self.coord = coord
@@ -144,6 +193,7 @@ class Player:
 
 class ColourWell(Tile):
     def is_passable(self, player) -> bool:
+        """Возвращает true"""
         return True
 
     def press(self, player) -> None:
@@ -151,8 +201,13 @@ class ColourWell(Tile):
         player.change_colour(self.colour)
 
     def __init__(self, colour: str, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
-        Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.background = ColoredSprite("Background", group, coord, colour)
         self.texture = ColoredSprite("Well", group, coord)
         self.colour = colour
@@ -162,11 +217,16 @@ class ColorableTile(Tile):
     uncolored_tiles = set()
 
     def is_passable(self, player) -> bool:
+        """Возвращает true"""
         return True
 
     def press(self, player: Player) -> None:
-        """Меняет цвет центра на цвет игрока, если цвет игрока не "NONE". Если у всех тайлов этого типа цвет границы
-        совпадает с цветом центра victory_flag выставляется true"""
+        """Меняет цвет центра на цвет игрока.
+
+        Если цвет игрока "NONE" ничего не делает. Если у всех тайлов этого типа цвет границы
+        совпадает с цветом центра victory_flag выставляется true
+
+        """
         new_colour = player.colour
         if new_colour == "NONE":
             return
@@ -182,8 +242,13 @@ class ColorableTile(Tile):
             victory_flag = True
 
     def __init__(self, bord_colour: str, centre_colour: str, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
-        """Создаёт тайл с координатами coord на игровом поле, цветом центра centre_colour и цветом границы
-        border_colour. Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.background = ColoredSprite("Background", group, coord, centre_colour)
         self.texture = ColoredSprite("Border", group, coord, bord_colour)
         self.centre_colour = centre_colour
@@ -195,10 +260,16 @@ class ColorableTile(Tile):
 
 class Wall(Tile):
     def is_passable(self, player: Player) -> bool:
+        """Возвращает false"""
         return False
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
-        """Создаёт тайл с координатами coord на игровом поле. Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.texture = ColoredSprite("Wall", group, coord)
 
 
@@ -208,9 +279,13 @@ class OneWayDoor(Tile):
         return player.coord == self.allowed_coord
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], mov_dir: str) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и направлением colour.
-        Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
 
+        coord - координаты на игровом поле.
+        mov_dir - направление, с которого можно пройти дверь. Может быть равно "UP", "RIGHT", "DOWN", "LEFT".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.background = ColoredSprite("Door", group, coord)
         self.texture = ColoredSprite("OneWayDoor" + mov_dir, group, coord)
         self.allowed_coord = (coord[0] + DIR_OFFSET[mov_dir][0], coord[1] + DIR_OFFSET[mov_dir][1])
@@ -222,8 +297,13 @@ class ColourDoor(Tile):
         return self.colour == player.colour
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
-        Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.background = ColoredSprite("Door", group, coord)
         self.texture = ColoredSprite("ColourDoor" + colour, group, coord)
         self.colour = colour
@@ -234,8 +314,14 @@ class Lever(Tile):
     pressed = {"RED": False, "GREEN": False, "BLUE": False}
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str, switched: bool) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и цветом colour. Если switch = true, то тайл находится во
-        включённом положении. Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+        switched - включён ли рычаг в начале уровня
+
+        """
         self.background = ColoredSprite("Background", group, coord, colour)
         self.texture = ColoredSprite("Lever", group, coord, "OFF")
         self.switched = switched
@@ -250,13 +336,19 @@ class Lever(Tile):
         self.pressed[self.colour] = not self.pressed[self.colour]
 
     def is_passable(self, player) -> bool:
+        """Возвращает true"""
         return True
 
 
 class LeverDoorSprite(ColoredSprite):
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
-        """Создаёт спрайт с координатами coord на игровом поле и цветом colour.
-        Все спрайты добавляются в группу group"""
+        """Создаёт спрайт двери.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         super(LeverDoorSprite, self).__init__("LeverDoor", group, coord, colour)
         self.colour = colour
         self.open = False
@@ -273,8 +365,13 @@ class LeverDoorSprite(ColoredSprite):
 
 class LeverDoor(Tile):
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и цветом colour.
-        Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         self.texture = ColoredSprite("Door", group, coord)
         self.background = LeverDoorSprite(group, coord, colour)
 
@@ -287,14 +384,22 @@ class SwitchColourWell(ColourWell):
     NEXT = {"RED": 'GREEN', "GREEN": "BLUE", "BLUE": "RED"}
 
     def __init__(self, group: p_sprite.Group, coord: Tuple[int, int], colour: str) -> None:
-        """Создаёт тайл с координатами coord на игровом поле и цветом colour. Colour не может быть NONE
-        Все спрайты добавляются в группу group"""
+        """Создаёт тайл.
+
+        coord - координаты на игровом поле.
+        colour - цвет, может быть равен "RED", "BLUE", "GREEN", "NONE".
+        group - группа, куда добавляются все спрайты тайла
+
+        """
         super(SwitchColourWell, self).__init__(colour, group, coord)
         self.texture = ColoredSprite("SwitchWell", group, coord)
 
     def press(self, player) -> None:
-        """Меняет цвет игрока на текущий, после чего меняет текущий цвет на следующий по списку,
-        с последовательностью красный -> зелёный -> синий -> красный"""
+        """Меняет цвет игрока на текущий, после чего меняет цвет
+
+        Цвета меняются по списку красный -> зелёный -> синий -> красный
+
+        """
         super(SwitchColourWell, self).press(player)
         self.colour = self.NEXT[self.colour]
         self.background.change_colour(self.colour)
@@ -303,6 +408,7 @@ class SwitchColourWell(ColourWell):
 class EmptyTile(Tile):
     @classmethod
     def is_passable(cls, player) -> bool:
+        """Врзвращает false"""
         return False
 
 
@@ -339,8 +445,11 @@ class Level:
         self.player = Player(self.group, self.game_map, (player_x, player_y), self.clrs[player_col[0]])
 
     def load_tile(self, curr: str, coord: Tuple[int, int]) -> Tile:
-        """Создаёт тайл согласно спецификации curr. Первая буква спцификации указывает тип тайла,
-        последующие - параметры"""
+        """Создаёт тайл
+
+        curr - спецификации. Первая буква спцификации указывает тип тайла, последующие - параметры
+
+        """
         if self.tiles.get(curr[0]) is None:
             return EmptyTile()
         tile_type = self.tiles[curr[0]]
@@ -366,15 +475,24 @@ class Level:
 
 class MenuButton:
     def __init__(self, group: p_sprite.Group, button_num: int, coord: Tuple[int, int]) -> None:
-        """Создаёт кнопку меню с координатами в пикселях coord и номером button_num.
-        Все спрайты добавляются в группу group"""
+        """Создаёт кнопку меню.
+
+        coord - координаты в пикселях.
+        group - группа, куда добавляются все спрайты тайла
+        buttom_num - номер кнопки
+
+        """
         self.rect = p_rect.Rect(*coord, 126, 63)
         self.background = RegularSprite(group, "ButtonBorder", self.rect)
         self.text = RegularSprite(group, "Button" + str(button_num), self.rect)
         self.button_num = button_num
 
     def is_pressed(self, coord: Tuple[int, int]) -> None:
-        """Возвращает true, если кнопка была нажата. Coord указывает координаты нажатия"""
+        """Возвращает true, если кнопка была нажата.
+
+        coord указывает координаты нажатия
+
+        """
         return self.rect.collidepoint(*coord)
 
 
