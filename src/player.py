@@ -1,7 +1,7 @@
 from typing import Tuple
 from pygame import sprite as p_sprite
-from sprites import MovableSprite
-from globals import *
+from src.sprites import MovableSprite
+from src.globals import DIR_OFFSET, TILE_SIZE
 
 
 class Player:

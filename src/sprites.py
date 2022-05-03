@@ -1,8 +1,8 @@
 import pygame
-import globals
+import src.globals as my_globals
 from typing import Tuple
 from pygame import image as p_image, sprite as p_sprite, rect as p_rect
-from globals import *
+from src.globals import ASSET_DIR, TILE_SIZE
 
 
 class TextureCache:
@@ -57,7 +57,7 @@ class ColoredSprite(RegularSprite):
         сolour указывает цвет.
 
         """
-        new_coord = (coord[0] * TILE_SIZE + globals.map_offset[0], coord[1] * TILE_SIZE + globals.map_offset[1])
+        new_coord = (coord[0] * TILE_SIZE + my_globals.map_offset[0], coord[1] * TILE_SIZE + my_globals.map_offset[1])
         rect = p_rect.Rect(*new_coord, TILE_SIZE, TILE_SIZE)
         super(ColoredSprite, self).__init__(group, file + colour, rect)
         self.file = file

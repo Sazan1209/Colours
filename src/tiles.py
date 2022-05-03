@@ -1,8 +1,8 @@
 from typing import Tuple
 from pygame import sprite as p_sprite
-from sprites import ColoredSprite
-from globals import *
-from player import Player
+from src.sprites import ColoredSprite
+from src.globals import DIR_OFFSET
+from src.player import Player
 
 
 class Tile:

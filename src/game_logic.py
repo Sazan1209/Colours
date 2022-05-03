@@ -1,11 +1,13 @@
 import pygame
-import globals
-from typing import List
-from pygame import rect as p_rect
-from tiles import *
-from globals import *
-from player import Player
-from sprites import RegularSprite
+import src.globals as my_globals
+from typing import List, Tuple
+from pygame import rect as p_rect, sprite as p_sprite
+from src.tiles import Tile, EmptyTile, Wall, ColourWell, ColorableTile, Lever, LeverDoor, \
+    OneWayDoor, ColourDoor, SwitchColourWell
+from src.globals import ASSET_DIR, RESOLUTION, TILE_SIZE, BUTTON_COORD_X, BUTTON_COORD_Y, \
+    VICTORY_SCREEN_WIDTH, VICTORY_SCREEN_DELAY, VICTORY_SCREEN_HEIGHT, VICTORY_SCREEN_DURATION
+from src.player import Player
+from src.sprites import RegularSprite
 
 
 class GameMap:
@@ -31,7 +33,7 @@ class Level:
         file = open(ASSET_DIR + "level" + str(level_num) + '.txt', "r")
         col, row = file.readline().split(' ')
         col, row = int(col), int(row)
-        globals.map_offset = ((RESOLUTION[0] - TILE_SIZE * col) // 2, (RESOLUTION[1] - TILE_SIZE * row) // 2)
+        my_globals.map_offset = ((RESOLUTION[0] - TILE_SIZE * col) // 2, (RESOLUTION[1] - TILE_SIZE * row) // 2)
         player_x, player_y, player_col = file.readline().split(' ')
         player_x, player_y = int(player_x), int(player_y)
         level_desc = [y.split(' ') for y in file.readlines()]
@@ -122,7 +124,7 @@ class Game:
         """Запускает уровень под номером level_num. Все ранее созданные графические объекты стираются"""
         level = Level(level_num)
         self.group = level.group
-        globals.victory_flag = False
+        my_globals.victory_flag = False
         while self.working:
             self.render()
             event = pygame.event.poll()
@@ -135,7 +137,7 @@ class Game:
             elif event.type == pygame.QUIT:
                 self.quit()
                 return
-            if globals.victory_flag:
+            if my_globals.victory_flag:
                 self.win()
                 return
 
