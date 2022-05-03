@@ -1,8 +1,10 @@
+import src.globals as my_globals
 from typing import Tuple
 from pygame import sprite as p_sprite
 from src.sprites import ColoredSprite
 from src.globals import DIR_OFFSET
 from src.player import Player
+from src.sound_cache import SoundCache
 
 
 class Tile:
@@ -57,8 +59,9 @@ class ColorableTile(Tile):
 
         """
         new_colour = player.colour
-        if new_colour == "NONE":
+        if new_colour == "NONE" or new_colour == self.centre_colour:
             return
+        self.sound.play()
         self.background.change_colour(new_colour)
         self.centre_colour = new_colour
         if self.bord_colour != new_colour:
@@ -67,7 +70,7 @@ class ColorableTile(Tile):
             if self in self.uncolored_tiles:
                 self.uncolored_tiles.remove(self)
         if len(self.uncolored_tiles) == 0:
-            globals.victory_flag = True
+            my_globals.victory_flag = True
 
     def __init__(self, bord_colour: str, centre_colour: str, group: p_sprite.Group, coord: Tuple[int, int]) -> None:
         """Создаёт тайл.
@@ -79,6 +82,7 @@ class ColorableTile(Tile):
         """
         self.background = ColoredSprite("Background", group, coord, centre_colour)
         self.texture = ColoredSprite("Border", group, coord, bord_colour)
+        self.sound = SoundCache.get_sound("Plop")
         self.centre_colour = centre_colour
         self.bord_colour = bord_colour
         self.coord = coord

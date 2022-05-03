@@ -8,6 +8,7 @@ from src.globals import ASSET_DIR, RESOLUTION, TILE_SIZE, BUTTON_COORD_X, BUTTON
     VICTORY_SCREEN_WIDTH, VICTORY_SCREEN_DELAY, VICTORY_SCREEN_HEIGHT, VICTORY_SCREEN_DURATION
 from src.player import Player
 from src.sprites import RegularSprite
+from src.sound_cache import SoundCache
 
 
 class GameMap:
@@ -156,6 +157,8 @@ class Game:
                            (RESOLUTION[1] - VICTORY_SCREEN_HEIGHT) // 2,
                            0, 0)
         RegularSprite(self.group, "Victory", rect)
+        sound = SoundCache.get_sound("Tada")
+        sound.play()
         end += VICTORY_SCREEN_DURATION
         while pygame.time.get_ticks() < end:
             self.render()
